@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#202c33">
-<title>Chat Viewer</title>
+<title>Shona</title>
 <style>
 :root{
   --bg:#0b141a; --panel:#202c33; --in:#202c33; --out:#005c4b; --text:#e9edef; --muted:#8696a0;
@@ -125,6 +125,7 @@ mark{background:var(--mark);color:#111;border-radius:2px;padding:0 1px}
   <div class="spin" id="spin"></div>
   <h2 id="sh">Loading chat…</h2>
   <p id="sp">Please wait</p>
+  <form id="lockf" style="display:none"><input id="pw" type="password" placeholder="Password" autocomplete="off" style="width:100%;font-size:17px;padding:12px 16px;border-radius:24px;border:1px solid #3a4a53;background:#111b21;color:#e9edef;text-align:center;outline:0;margin-bottom:14px"><button class="pick" style="border:0">Unlock</button></form>
   <label class="pick" id="pickl" style="display:none">Choose WhatsApp .txt export<input type="file" id="file" accept=".txt,text/plain" hidden></label>
 </div></div>
 
@@ -142,7 +143,7 @@ let title="Chat", meName=null, lx=null;
 const LRM=/[\u200e\u200f\u202a-\u202e]/g;
 const LINE=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4}), (\d{1,2}):(\d{2})\s?([ap]\.?m\.?) - ([\s\S]*)$/i;
 
-function parse(text, fileTitle){
+function parse(text, otherName, display){
   D=[];T=[];S=[];X=[];lx=null;
   const lines=text.split("\n");
   const senders=new Map(); const raw=[]; // temp: store sender separately
@@ -164,15 +165,13 @@ function parse(text, fileTitle){
   }
   N=X.length;
   // decide who is "me": chat title is the other person; everybody else is me
-  title=fileTitle||"";
   const names=[...senders.keys()];
-  let other=names.find(n=>n.trim()===title.trim());
-  if(!other && names.length){ // fallback: first sender is the other person
-    other=SN.find(s=>s)||names[0]; if(!title) title=other;
-  }
-  if(!title) title=other||"Chat";
-  for(let i=0;i<N;i++) if(S[i]===0 && SN[i]!==other) S[i]=1;
-  meName=names.find(n=>n!==other)||"You";
+  let other=names.find(n=>n.trim()===(otherName||"").trim());
+  if(!other && names.length) other=SN.find(s=>s)||names[0];
+  title=display||other||"Chat";
+  if(other && title!==other) for(let i=0;i<N;i++) if(S[i]===2) X[i]=X[i].split(other).join(title);
+  for(let i=0;i<N;i++) if(S[i]===0) S[i]=(SN[i]===other)?1:0; // swapped: other person on the right
+  meName="You";
   return {names,counts:senders};
 }
 
@@ -321,7 +320,7 @@ function info(){
   const f=k=>{const d=k%100,m=Math.floor(k/100)%100,y=Math.floor(k/10000);return d+" "+MONTHS[m-1].slice(0,3)+" "+y};
   const row=(a,b)=>"<div><span>"+a+"</span><span>"+b+"</span></div>";
   const days=new Set(D).size;
-  $("ibody").innerHTML=row("Messages",N.toLocaleString())+row(esc(title),c[0].toLocaleString())+row(esc(meName||"You"),c[1].toLocaleString())+
+  $("ibody").innerHTML=row("Messages",N.toLocaleString())+row(esc(title),c[1].toLocaleString())+row("You",c[0].toLocaleString())+
     row("Media omitted",(med[0]+med[1]).toLocaleString())+row("Deleted",dl.toLocaleString())+row("Active days",days.toLocaleString())+row("From",f(D[0]))+row("To",f(D[N-1]));
   $("minfo").classList.add("on");
 }
@@ -352,12 +351,12 @@ function setHeader(){
   const f=k=>{const d=k%100,m=Math.floor(k/100)%100,y=Math.floor(k/10000);return d+" "+MONTHS[m-1].slice(0,3)+" "+y};
   $("sub").textContent=N.toLocaleString()+" messages";
 }
-function start(text, fileTitle){
+function start(text, otherName, display){
   $("splash").style.display="grid"; $("spin").style.display="block"; $("pickl").style.display="none";
   $("sh").textContent="Loading chat…"; $("sp").textContent="Reading messages";
   setTimeout(()=>{
     try{
-      parse(text,fileTitle);
+      parse(text,otherName,display);
       if(!N) throw new Error("No WhatsApp messages found in this file");
       setHeader(); showAround(N-1,"bottom");
       $("splash").style.display="none";
@@ -371,11 +370,29 @@ function start(text, fileTitle){
 $("file").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return;
   const m=/Chat with (.+?)\.txt$/i.exec(f.name); $("sh").textContent="Loading chat…"; $("spin").style.display="block"; $("pickl").style.display="none";
-  const txt=await f.text(); start(txt, m?m[1].trim():"");
+  const txt=await f.text(); const nm=m?m[1].trim():""; start(txt, nm, nm);
   e.target.value="";
 });
-if(window.CHAT_TEXT){ const t=window.CHAT_TEXT, n=window.CHAT_TITLE||""; window.CHAT_TEXT=null; start(t,n); }
-else { $("spin").style.display="none"; $("sh").textContent="WhatsApp Chat Viewer"; $("sp").textContent="Choose your exported chat (.txt) to view it in WhatsApp style. Nothing is uploaded; it stays on your device."; $("pickl").style.display="inline-block"; }
+const b64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function decrypt(pw){
+  const E=window.CHAT_ENC;
+  const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(E.salt),iterations:E.iter,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(E.iv)},key,b64(E.data));
+  const txt=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  return JSON.parse(txt);
+}
+if(window.CHAT_ENC){
+  $("spin").style.display="none"; $("sh").textContent="Shona"; $("sp").textContent="Enter password to open";
+  $("lockf").style.display="block"; setTimeout(()=>$("pw").focus(),100);
+  $("lockf").addEventListener("submit",async e=>{
+    e.preventDefault(); const pw=$("pw").value; if(!pw) return;
+    $("sp").textContent="Checking…"; $("sp").style.color="";
+    let d; try{ d=await decrypt(pw); }catch(err){ $("sp").textContent="Wrong password"; $("sp").style.color="#f15c6d"; $("pw").value=""; $("pw").focus(); return; }
+    $("lockf").style.display="none"; $("pw").value="";
+    window.CHAT_ENC=null; start(d.text,d.other,d.title);
+  });
+} else { $("spin").style.display="none"; $("sh").textContent="WhatsApp Chat Viewer"; $("sp").textContent="Choose your exported chat (.txt) to view it in WhatsApp style. Nothing is uploaded; it stays on your device."; $("pickl").style.display="inline-block"; }
 })();
 </script>
 </body>

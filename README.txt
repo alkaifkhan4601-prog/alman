@@ -5,4 +5,4 @@ APK kaise banaye (sabse aasan: GitHub, free)
 4. Run ke andar "Artifacts" -> ChatViewer-apk download karo, zip kholo, phone mein install karo.
 
 Ya Android Studio mein is folder ko open karo -> Build > Build APK(s).
-Chat badalni ho to app/src/main/assets/www/chat.js replace karo (ya index.html se file chooser use karo).
+Password: Alman (chat encrypted hai). App ka naam: Shona.
