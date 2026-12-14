@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#202c33">
+<title>Chat Viewer</title>
+<style>
+:root{
+  --bg:#0b141a; --panel:#202c33; --in:#202c33; --out:#005c4b; --text:#e9edef; --muted:#8696a0;
+  --chip:#182229; --accent:#00a884; --tick:#53bdeb; --warn:#ffd279; --mark:#f7c948;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Color Emoji",sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+header{flex:none;display:flex;align-items:center;gap:6px;background:var(--panel);
+  padding:calc(env(safe-area-inset-top,0px) + 6px) 4px 6px 6px;min-height:56px;position:relative;z-index:5;box-shadow:0 1px 2px #0006}
+header .ic{width:40px;height:40px;border:0;background:none;color:var(--muted);display:grid;place-items:center;border-radius:50%;flex:none;cursor:pointer}
+header .ic:active{background:#ffffff14}
+header svg{width:24px;height:24px;fill:currentColor}
+.avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#6a7f8c,#3b4a54);display:grid;place-items:center;
+  font-weight:600;font-size:18px;color:#dfe5e7;flex:none}
+.who{flex:1;min-width:0;padding-left:4px}
+.who b{display:block;font-size:17px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#searchbar{display:none;flex:1;align-items:center;gap:2px;min-width:0}
+#searchbar input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-size:17px;padding:8px 4px}
+#searchbar input::placeholder{color:var(--muted)}
+#cnt{font-size:13px;color:var(--muted);white-space:nowrap;padding:0 4px}
+body.searching #searchbar{display:flex}
+body.searching .normal{display:none!important}
+#scroller{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;overflow-anchor:none;overscroll-behavior:contain;
+  background-color:var(--bg);
+  background-image:radial-gradient(#ffffff08 1.2px,transparent 1.3px),radial-gradient(#ffffff06 1px,transparent 1.1px);
+  background-size:34px 34px,34px 34px;background-position:0 0,17px 17px}
+#list{padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;flex-direction:column}
+.chip{align-self:center;background:var(--chip);color:var(--muted);font-size:12.5px;padding:5px 11px;border-radius:8px;margin:10px 0 8px;
+  text-transform:uppercase;letter-spacing:.2px;box-shadow:0 1px 1px #0005}
+.sys{align-self:center;background:var(--chip);color:var(--warn);font-size:12.5px;padding:6px 12px;border-radius:8px;margin:6px 0;max-width:86%;
+  text-align:center;line-height:1.35;box-shadow:0 1px 1px #0005}
+.row{display:flex;margin-top:2px;position:relative}
+.row.first{margin-top:7px}
+.row.out{justify-content:flex-end}
+.b{max-width:82%;padding:5px 8px 4px 9px;border-radius:8px;font-size:14.6px;line-height:1.32;position:relative;
+  white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;box-shadow:0 1px 1px #0006}
+.in .b{background:var(--in)}
+.out .b{background:var(--out)}
+.in.first .b{border-top-left-radius:0}
+.out.first .b{border-top-right-radius:0}
+.in.first .b::before,.out.first .b::before{content:"";position:absolute;top:0;width:8px;height:12px}
+.in.first .b::before{left:-8px;background:var(--in);clip-path:polygon(100% 0,0 0,100% 100%)}
+.out.first .b::before{right:-8px;background:var(--out);clip-path:polygon(0 0,100% 0,0 100%)}
+.m{float:right;margin:7px 0 -3px 12px;font-size:11px;color:#ffffff99;display:flex;align-items:center;gap:3px;line-height:1;height:15px;user-select:none}
+.out .m svg{width:16px;height:11px;fill:var(--tick)}
+.med{display:flex;align-items:center;gap:8px;color:#c9d2d6;font-style:normal}
+.med i{width:34px;height:34px;border-radius:6px;background:#ffffff14;display:grid;place-items:center;flex:none}
+.med svg{width:20px;height:20px;fill:var(--muted)}
+.del{color:#aebac1;font-style:italic;display:flex;gap:6px;align-items:center}
+.del svg{width:15px;height:15px;fill:#8696a0;flex:none}
+.edited{font-size:11px;color:#ffffff88;margin-right:2px}
+a{color:#53bdeb;text-decoration:none}
+mark{background:var(--mark);color:#111;border-radius:2px;padding:0 1px}
+.flash .b{animation:fl 1.6s ease-out}
+@keyframes fl{0%,40%{box-shadow:0 0 0 3px #f7c948aa,0 1px 1px #0006}100%{box-shadow:0 1px 1px #0006}}
+.big{font-size:32px;line-height:1.15}
+#fab{position:absolute;right:14px;bottom:14px;width:42px;height:42px;border-radius:50%;background:var(--panel);display:none;place-items:center;
+  box-shadow:0 2px 6px #000a;border:0;color:var(--muted);z-index:4;cursor:pointer}
+#fab svg{width:26px;height:26px;fill:currentColor}
+#wrap{position:relative;flex:1;min-height:0;display:flex}
+#menu{position:absolute;right:6px;top:calc(env(safe-area-inset-top,0px) + 50px);background:#233138;border-radius:10px;min-width:210px;z-index:20;display:none;
+  box-shadow:0 6px 20px #000b;padding:6px 0}
+#menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);font-size:15.5px;padding:12px 18px;cursor:pointer}
+#menu button:active{background:#ffffff14}
+.modal{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:30;padding:20px}
+.modal.on{display:grid}
+.card{background:#233138;border-radius:14px;padding:20px;width:100%;max-width:340px;box-shadow:0 10px 30px #000c}
+.card h3{margin:0 0 14px;font-size:18px;font-weight:500}
+.card input[type=date]{width:100%;font-size:17px;padding:10px;border-radius:8px;border:1px solid #3a4a53;background:#111b21;color:var(--text);color-scheme:dark}
+.btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.btns button{background:none;border:0;color:var(--accent);font-size:15px;font-weight:600;padding:8px 12px;cursor:pointer;text-transform:uppercase}
+.info div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #ffffff10;font-size:15px;gap:12px}
+.info span:first-child{color:var(--muted)}
+.info span:last-child{text-align:right;word-break:break-word}
+#splash{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:50;text-align:center;padding:24px}
+#splash .box{max-width:340px}
+#splash h2{font-weight:400;margin:14px 0 6px;font-size:20px}
+#splash p{color:var(--muted);margin:0 0 18px;font-size:14.5px;line-height:1.4}
+.pick{display:inline-block;background:var(--accent);color:#06241d;font-weight:600;padding:12px 22px;border-radius:24px;cursor:pointer;font-size:15px}
+.spin{width:34px;height:34px;border:3px solid #ffffff22;border-top-color:var(--accent);border-radius:50%;animation:r 0.8s linear infinite;margin:0 auto}
+@keyframes r{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="ic normal" id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+    <div class="avatar normal" id="av">?</div>
+    <div class="who normal"><b id="title">Chat</b><small id="sub">loading…</small></div>
+    <button class="ic normal" id="sbtn" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M15.9 14.3H15l-.3-.3c1-1.1 1.6-2.7 1.6-4.3 0-3.7-3-6.7-6.7-6.7S3 6 3 9.7s3 6.7 6.7 6.7c1.6 0 3.2-.6 4.3-1.6l.3.3v.8l5.1 5.1 1.5-1.5-5-5.2zm-6.2 0c-2.6 0-4.6-2-4.6-4.6s2-4.6 4.6-4.6 4.6 2 4.6 4.6-2 4.6-4.6 4.6z"/></svg></button>
+    <button class="ic normal" id="mbtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M12 7a2 2 0 1 0-.001-4.001A2 2 0 0 0 12 7zm0 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 12 9zm0 6a2 2 0 1 0-.001 3.999A2 2 0 0 0 12 15z"/></svg></button>
+    <div id="searchbar">
+      <button class="ic" id="sback" aria-label="Close search"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+      <input id="q" placeholder="Search…" autocomplete="off" enterkeyhint="search">
+      <span id="cnt"></span>
+      <button class="ic" id="sup" aria-label="Older"><svg viewBox="0 0 24 24"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
+      <button class="ic" id="sdn" aria-label="Newer"><svg viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+    </div>
+  </header>
+  <div id="wrap">
+    <div id="scroller"><div id="list"></div></div>
+    <button id="fab" aria-label="Latest"><svg viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+  </div>
+</div>
+<div id="menu">
+  <button data-a="date">Jump to date</button>
+  <button data-a="first">First message</button>
+  <button data-a="last">Latest message</button>
+  <button data-a="info">Chat info</button>
+  <button data-a="open">Open another chat file</button>
+</div>
+<div class="modal" id="mdate"><div class="card"><h3>Jump to date</h3><input type="date" id="dinp"><div class="btns"><button data-x>Cancel</button><button id="dgo">Go</button></div></div></div>
+<div class="modal" id="minfo"><div class="card"><h3>Chat info</h3><div class="info" id="ibody"></div><div class="btns"><button data-x>Close</button></div></div></div>
+<div id="splash"><div class="box">
+  <div class="spin" id="spin"></div>
+  <h2 id="sh">Loading chat…</h2>
+  <p id="sp">Please wait</p>
+  <label class="pick" id="pickl" style="display:none">Choose WhatsApp .txt export<input type="file" id="file" accept=".txt,text/plain" hidden></label>
+</div></div>
+
+<script src="chat.js" onerror="window.__nochat=1"></script>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const scroller=$("scroller"), list=$("list");
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+// ---- data ----
+let D=[],T=[],S=[],X=[],N=0;        // day key (yyyymmdd), time text, kind (0 in,1 out,2 system), text
+let title="Chat", meName=null, lx=null;
+const LRM=/[\u200e\u200f\u202a-\u202e]/g;
+const LINE=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4}), (\d{1,2}):(\d{2})\s?([ap]\.?m\.?) - ([\s\S]*)$/i;
+
+function parse(text, fileTitle){
+  D=[];T=[];S=[];X=[];lx=null;
+  const lines=text.split("\n");
+  const senders=new Map(); const raw=[]; // temp: store sender separately
+  const SN=[];
+  let cur=-1;
+  for(let li=0;li<lines.length;li++){
+    let l=lines[li]; if(l.charCodeAt(l.length-1)===13) l=l.slice(0,-1);
+    const l2=l.charCodeAt(0)===0x200e||l.charCodeAt(0)===0xfeff?l.replace(/^[\u200e\ufeff]+/,""):l;
+    const m=LINE.exec(l2);
+    if(m){
+      let y=+m[3]; if(y<100) y+=2000;
+      D.push(y*10000+(+m[2])*100+(+m[1]));
+      T.push(m[4]+":"+m[5]+" "+m[6].replace(/\./g,"").toLowerCase());
+      const rest=m[7]; const k=rest.indexOf(": ");
+      if(k<0){ SN.push(""); S.push(2); X.push(rest); }
+      else { const s=rest.slice(0,k); SN.push(s); S.push(0); X.push(rest.slice(k+2)); senders.set(s,(senders.get(s)||0)+1); }
+      cur=X.length-1;
+    } else if(cur>=0){ X[cur]+="\n"+l; }
+  }
+  N=X.length;
+  // decide who is "me": chat title is the other person; everybody else is me
+  title=fileTitle||"";
+  const names=[...senders.keys()];
+  let other=names.find(n=>n.trim()===title.trim());
+  if(!other && names.length){ // fallback: first sender is the other person
+    other=SN.find(s=>s)||names[0]; if(!title) title=other;
+  }
+  if(!title) title=other||"Chat";
+  for(let i=0;i<N;i++) if(S[i]===0 && SN[i]!==other) S[i]=1;
+  meName=names.find(n=>n!==other)||"You";
+  return {names,counts:senders};
+}
+
+// ---- rendering ----
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const SVG={
+  ticks:'<svg viewBox="0 0 16 11"><path d="M11.07.65 4.73 8.17 2.55 6.01.9 7.66l3.9 3.9L12.72 2.2zM15.1.65l-6.9 8.1-.7-.7-1.2 1.4 1.9 1.9L16.8 2.2z" transform="scale(.9) translate(0 -.3)"/></svg>',
+  img:'<svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg>',
+  ban:'<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4 12c0-4.4 3.6-8 8-8 1.8 0 3.5.6 4.9 1.7L5.7 16.9A7.9 7.9 0 0 1 4 12zm8 8c-1.8 0-3.5-.6-4.9-1.7L18.3 7.1A7.9 7.9 0 0 1 20 12c0 4.4-3.6 8-8 8z"/></svg>'
+};
+let Q="", QR=null;
+const URLRE=/(https?:\/\/[^\s<]+)/g;
+function fmtText(t){
+  let h=esc(t);
+  h=h.replace(URLRE,u=>'<a href="'+u+'" target="_blank" rel="noopener">'+u+'</a>');
+  if(QR) h=h.replace(QR,(m)=>'<mark>'+m+'</mark>');
+  return h;
+}
+function dayLabel(k){
+  const y=Math.floor(k/10000),mo=Math.floor(k/100)%100,d=k%100;
+  const now=new Date(), tk=now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate();
+  const yd=new Date(now.getTime()-864e5), yk=yd.getFullYear()*10000+(yd.getMonth()+1)*100+yd.getDate();
+  if(k===tk) return "Today"; if(k===yk) return "Yesterday";
+  return d+" "+MONTHS[mo-1]+" "+y;
+}
+const EMOJI_ONLY=/^(?:\p{Extended_Pictographic}|\u200d|\ufe0f|\s){1,6}$/u;
+function row(i){
+  let h="";
+  const newDay = i===0 || D[i-1]!==D[i];
+  if(newDay) h+='<div class="chip" data-i="'+i+'">'+dayLabel(D[i])+'</div>';
+  const s=S[i], t=X[i];
+  if(s===2){ return h+'<div class="sys" data-i="'+i+'">'+fmtText(t)+'</div>'; }
+  const first = newDay || S[i-1]!==s;
+  let body, ed="";
+  if(/^<?Media omitted>?$/.test(t.trim())) body='<div class="med"><i>'+SVG.img+'</i><span>Media omitted</span></div>';
+  else if(/^(You deleted this message|This message was deleted)$/.test(t.trim())) body='<div class="del">'+SVG.ban+'<span>'+esc(t.trim())+'</span></div>';
+  else {
+    let tx=t;
+    if(/ ?<This message was edited>$/.test(tx)){ tx=tx.replace(/ ?<This message was edited>$/,""); ed='<span class="edited">edited</span>'; }
+    body=(EMOJI_ONLY.test(tx)?'<span class="big">'+fmtText(tx)+'</span>':fmtText(tx));
+  }
+  const meta='<span class="m">'+ed+T[i]+(s===1?SVG.ticks:"")+'</span>';
+  return h+'<div class="row '+(s===1?"out":"in")+(first?" first":"")+'" data-i="'+i+'"><div class="b">'+body+meta+'</div></div>';
+}
+function build(a,b){ let h=""; for(let i=a;i<b;i++) h+=row(i); return h; }
+
+// ---- windowed list ----
+const CH=100, MAXN=420;
+let ws=0, we=0, busy=false;
+function showAround(i, anchor){
+  i=Math.max(0,Math.min(N-1,i));
+  ws=Math.max(0,i-90); we=Math.min(N,i+90);
+  list.innerHTML=build(ws,we);
+  if(anchor==="bottom"){ scroller.scrollTop=scroller.scrollHeight; }
+  else {
+    const el=list.querySelector('.row[data-i="'+i+'"],.sys[data-i="'+i+'"]');
+    if(el){
+      const r=el.getBoundingClientRect(), s=scroller.getBoundingClientRect();
+      scroller.scrollTop += (r.top-s.top) - (scroller.clientHeight-r.height)/2;
+      el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    }
+  }
+  updFab();
+}
+function trimTop(){
+  if(we-ws<=MAXN) return;
+  const na=we-MAXN, h0=scroller.scrollHeight;
+  while(list.firstElementChild && +list.firstElementChild.dataset.i<na) list.removeChild(list.firstElementChild);
+  ws=na; scroller.scrollTop-= (h0-scroller.scrollHeight);
+}
+function trimBottom(){
+  if(we-ws<=MAXN) return;
+  const nb=ws+MAXN;
+  while(list.lastElementChild && +list.lastElementChild.dataset.i>=nb) list.removeChild(list.lastElementChild);
+  we=nb;
+}
+function onScroll(){
+  if(busy) return; busy=true;
+  requestAnimationFrame(()=>{
+    busy=false;
+    if(!N) return;
+    if(scroller.scrollTop<700 && ws>0){
+      const a=Math.max(0,ws-CH), h0=scroller.scrollHeight, t0=scroller.scrollTop;
+      list.insertAdjacentHTML("afterbegin",build(a,ws)); ws=a;
+      scroller.scrollTop=t0+(scroller.scrollHeight-h0); trimBottom();
+    }
+    const dist=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight;
+    if(dist<700 && we<N){
+      const b=Math.min(N,we+CH);
+      list.insertAdjacentHTML("beforeend",build(we,b)); we=b; trimTop();
+    }
+    updFab();
+  });
+}
+function updFab(){
+  const dist=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight;
+  $("fab").style.display=(we<N||dist>600)?"grid":"none";
+}
+scroller.addEventListener("scroll",onScroll,{passive:true});
+$("fab").onclick=()=>showAround(N-1,"bottom");
+
+// ---- search ----
+let hits=[], hp=-1, qTimer=0;
+function openSearch(){ document.body.classList.add("searching"); setTimeout(()=>$("q").focus(),30); }
+function closeSearch(){
+  document.body.classList.remove("searching"); $("q").value=""; Q="";QR=null;hits=[];hp=-1;$("cnt").textContent="";
+  const cur=currentTop(); showAround(cur);
+}
+function currentTop(){
+  const rs=list.children, s=scroller.getBoundingClientRect().top;
+  for(const el of rs){ if(el.getBoundingClientRect().bottom>s+40) return +el.dataset.i; }
+  return N-1;
+}
+function runSearch(){
+  const q=$("q").value.trim().toLowerCase();
+  if(!q){ Q="";QR=null;hits=[];hp=-1;$("cnt").textContent="";return; }
+  if(!lx){ lx=new Array(N); for(let i=0;i<N;i++) lx[i]=X[i].toLowerCase(); }
+  Q=q; QR=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),"gi");
+  const out=[]; for(let i=0;i<N;i++){ if(S[i]!==2 && lx[i].indexOf(q)>=0) out.push(i); }
+  hits=out; hp=out.length-1; // start from the most recent
+  go();
+}
+function go(){
+  if(!hits.length){ $("cnt").textContent="0"; return; }
+  $("cnt").textContent=(hp+1)+"/"+hits.length; showAround(hits[hp]);
+}
+$("q").addEventListener("input",()=>{clearTimeout(qTimer);qTimer=setTimeout(runSearch,350)});
+$("q").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); clearTimeout(qTimer); if(Q===$("q").value.trim().toLowerCase()&&hits.length){ hp=(hp-1+hits.length)%hits.length; go(); } else runSearch(); } });
+$("sup").onclick=()=>{ if(!hits.length) return; hp=(hp-1+hits.length)%hits.length; go(); };
+$("sdn").onclick=()=>{ if(!hits.length) return; hp=(hp+1)%hits.length; go(); };
+$("sbtn").onclick=openSearch; $("sback").onclick=closeSearch;
+
+// ---- menu / dialogs ----
+const menu=$("menu");
+$("mbtn").onclick=e=>{ e.stopPropagation(); menu.style.display=menu.style.display==="block"?"none":"block"; };
+document.addEventListener("click",()=>{menu.style.display="none"});
+function pad(n){return String(n).padStart(2,"0")}
+function jumpDate(v){
+  if(!v) return; const k=+v.replace(/-/g,"");
+  let lo=0,hi=N; while(lo<hi){ const mid=(lo+hi)>>1; if(D[mid]<k) lo=mid+1; else hi=mid; }
+  showAround(Math.min(lo,N-1));
+}
+function info(){
+  const c=[0,0,0], med=[0,0]; let dl=0;
+  for(let i=0;i<N;i++){ c[S[i]]++; if(/^<?Media omitted>?$/.test(X[i].trim())) med[S[i]]++; else if(/deleted/.test(X[i])&&X[i].length<40) dl++; }
+  const f=k=>{const d=k%100,m=Math.floor(k/100)%100,y=Math.floor(k/10000);return d+" "+MONTHS[m-1].slice(0,3)+" "+y};
+  const row=(a,b)=>"<div><span>"+a+"</span><span>"+b+"</span></div>";
+  const days=new Set(D).size;
+  $("ibody").innerHTML=row("Messages",N.toLocaleString())+row(esc(title),c[0].toLocaleString())+row(esc(meName||"You"),c[1].toLocaleString())+
+    row("Media omitted",(med[0]+med[1]).toLocaleString())+row("Deleted",dl.toLocaleString())+row("Active days",days.toLocaleString())+row("From",f(D[0]))+row("To",f(D[N-1]));
+  $("minfo").classList.add("on");
+}
+menu.addEventListener("click",e=>{
+  const a=e.target.dataset.a; if(!a) return;
+  if(a==="date"){ const l=D[N-1]; $("dinp").value=Math.floor(l/10000)+"-"+pad(Math.floor(l/100)%100)+"-"+pad(l%100); $("mdate").classList.add("on"); }
+  if(a==="first") showAround(0);
+  if(a==="last") showAround(N-1,"bottom");
+  if(a==="info") info();
+  if(a==="open"){ $("splash").style.display="grid"; $("spin").style.display="none"; $("sh").textContent="Open a chat"; $("sp").textContent="Choose a WhatsApp exported .txt file"; $("pickl").style.display="inline-block"; }
+});
+document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>b.closest(".modal").classList.remove("on"));
+document.querySelectorAll(".modal").forEach(m=>m.addEventListener("click",e=>{ if(e.target===m) m.classList.remove("on"); }));
+$("dgo").onclick=()=>{ $("mdate").classList.remove("on"); jumpDate($("dinp").value); };
+$("back").onclick=()=>{ showAround(N-1,"bottom"); };
+// Android back button hook (called from the native wrapper)
+window.onNativeBack=()=>{
+  if(menu.style.display==="block"){menu.style.display="none";return true}
+  const m=document.querySelector(".modal.on"); if(m){m.classList.remove("on");return true}
+  if(document.body.classList.contains("searching")){closeSearch();return true}
+  return false;
+};
+
+// ---- boot ----
+function setHeader(){
+  document.title=title; $("title").textContent=title;
+  const ch=[...title.trim()][0]||"?"; $("av").textContent=ch.toUpperCase();
+  const f=k=>{const d=k%100,m=Math.floor(k/100)%100,y=Math.floor(k/10000);return d+" "+MONTHS[m-1].slice(0,3)+" "+y};
+  $("sub").textContent=N.toLocaleString()+" messages";
+}
+function start(text, fileTitle){
+  $("splash").style.display="grid"; $("spin").style.display="block"; $("pickl").style.display="none";
+  $("sh").textContent="Loading chat…"; $("sp").textContent="Reading messages";
+  setTimeout(()=>{
+    try{
+      parse(text,fileTitle);
+      if(!N) throw new Error("No WhatsApp messages found in this file");
+      setHeader(); showAround(N-1,"bottom");
+      $("splash").style.display="none";
+      setTimeout(()=>showAround(N-1,"bottom"),50);
+    }catch(err){
+      $("spin").style.display="none"; $("sh").textContent="Could not read this file"; $("sp").textContent=String(err.message||err);
+      $("pickl").style.display="inline-block";
+    }
+  },60);
+}
+$("file").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const m=/Chat with (.+?)\.txt$/i.exec(f.name); $("sh").textContent="Loading chat…"; $("spin").style.display="block"; $("pickl").style.display="none";
+  const txt=await f.text(); start(txt, m?m[1].trim():"");
+  e.target.value="";
+});
+if(window.CHAT_TEXT){ const t=window.CHAT_TEXT, n=window.CHAT_TITLE||""; window.CHAT_TEXT=null; start(t,n); }
+else { $("spin").style.display="none"; $("sh").textContent="WhatsApp Chat Viewer"; $("sp").textContent="Choose your exported chat (.txt) to view it in WhatsApp style. Nothing is uploaded; it stays on your device."; $("pickl").style.display="inline-block"; }
+})();
+</script>
+</body>
+</html>
